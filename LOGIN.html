@@ -543,7 +543,7 @@
     <script src="js/supabase-client.js?v=20261125_35"></script>
 
     <!-- Template Javascript, Custom Scripts & Config -->
-    <script src="js/main.js?v=20261125_58"></script>
+    <script src="js/main.js?v=20261202_65"></script>
     <script src="js/config.js?v=20261125_53"></script>
     <script src="js/scripts.js?v=20261125_53"></script>
 
@@ -846,13 +846,14 @@
 
                             // Sincronizar / Actualizar en public.perfiles
                             try {
-                                await client.from('perfiles').upsert({
+                                const { error: profErr } = await client.from('perfiles').upsert([{
                                     id: user.id,
                                     email: user.email,
                                     nombre_completo: fullName,
                                     rol: targetRole,
                                     avatar_url: googlePhoto
-                                });
+                                }], { onConflict: 'email' });
+                                if (profErr) console.warn("Supabase upsert Google user:", profErr);
                             } catch (e) {
                                 console.warn("Supabase upsert Google user:", e);
                             }

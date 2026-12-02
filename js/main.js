@@ -418,6 +418,32 @@
                     return;
                 }
 
+                const syncOAuthUserToPerfiles = async (syncedUser) => {
+                    if (!syncedUser || !syncedUser.email) return;
+                    const syncKey = 'rentcar_perfil_synced_' + syncedUser.email.toLowerCase();
+                    if (sessionStorage.getItem(syncKey) === '1') return;
+                    try {
+                        const { data: existing } = await client.from('perfiles').select('id, rol').eq('email', syncedUser.email).maybeSingle();
+                        if (!existing) {
+                            const { error } = await client.from('perfiles').upsert([{
+                                id: syncedUser.id,
+                                email: syncedUser.email,
+                                nombre_completo: syncedUser.name,
+                                telefono: syncedUser.phone || '',
+                                rol: syncedUser.role || 'conductor',
+                                ciudad: syncedUser.city || 'Valledupar',
+                                avatar_url: syncedUser.avatar || 'img/team-1.jpg'
+                            }], { onConflict: 'email' });
+                            if (!error) sessionStorage.setItem(syncKey, '1');
+                            else console.warn('Sync perfil Google:', error.message);
+                        } else {
+                            sessionStorage.setItem(syncKey, '1');
+                        }
+                    } catch (err) {
+                        console.warn('Error sincronizando perfil Google en Supabase:', err);
+                    }
+                };
+
                 // Escuchar cambios de autenticación
                 if (typeof client.auth.onAuthStateChange === 'function') {
                     client.auth.onAuthStateChange((event, session) => {
@@ -449,6 +475,7 @@
                             };
                             localStorage.setItem('renteasy_current_user', JSON.stringify(syncedUser));
                             renderUser(syncedUser);
+                            syncOAuthUserToPerfiles(syncedUser);
                         }
                     });
                 }
@@ -480,6 +507,7 @@
                         };
                         localStorage.setItem('renteasy_current_user', JSON.stringify(syncedUser));
                         renderUser(syncedUser);
+                        syncOAuthUserToPerfiles(syncedUser);
                     }
                 }).catch(() => {});
             }
