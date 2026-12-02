@@ -850,6 +850,7 @@
                                     id: user.id,
                                     email: user.email,
                                     nombre_completo: fullName,
+                                    telefono: meta.phone || '',
                                     rol: targetRole,
                                     avatar_url: googlePhoto
                                 }], { onConflict: 'email' });
