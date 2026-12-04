@@ -1,5 +1,12 @@
 (function ($) {
     "use strict";
+
+    // Si Supabase redirige un enlace de recuperación de contraseña a index.html, reenviar a LOGIN.html conservando el token
+    if (!window.location.pathname.toLowerCase().includes('login.html') &&
+        (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery'))) {
+        window.location.replace('LOGIN.html?action=reset-password' + window.location.hash);
+        return;
+    }
     
     // Comportamiento de Dropdowns de Bootstrap: solo al clic y cierre al hacer clic fuera (sin hover brusco)
     $(document).ready(function () {
