@@ -454,6 +454,12 @@
                 // Escuchar cambios de autenticación
                 if (typeof client.auth.onAuthStateChange === 'function') {
                     client.auth.onAuthStateChange((event, session) => {
+                        if (event === 'PASSWORD_RECOVERY') {
+                            if (!window.location.pathname.toLowerCase().includes('login.html')) {
+                                window.location.replace('LOGIN.html?action=reset-password');
+                            }
+                            return;
+                        }
                         if (event === 'SIGNED_OUT' || sessionStorage.getItem('renteasy_explicit_logout') === 'true' || window.location.search.includes('action=logged_out') || window.location.search.includes('reason=timeout') || isSessionTimedOut()) {
                             if (isSessionTimedOut()) {
                                 performInactivityLogout();
