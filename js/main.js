@@ -429,26 +429,51 @@
                 const syncOAuthUserToPerfiles = async (syncedUser) => {
                     if (!syncedUser || !syncedUser.email) return;
                     const syncKey = 'rentcar_perfil_synced_' + syncedUser.email.toLowerCase();
-                    if (sessionStorage.getItem(syncKey) === '1') return;
                     try {
-                        const { data: existing } = await client.from('perfiles').select('id, rol').eq('email', syncedUser.email).maybeSingle();
+                        const { data: existing } = await client.from('perfiles').select('*').eq('email', syncedUser.email).maybeSingle();
                         if (!existing) {
-                            const { error } = await client.from('perfiles').upsert([{
-                                id: syncedUser.id,
+                            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(syncedUser.id || ''));
+                            const payload = {
                                 email: syncedUser.email,
                                 nombre_completo: syncedUser.name,
                                 telefono: syncedUser.phone || '',
                                 rol: syncedUser.role || 'conductor',
                                 ciudad: syncedUser.city || 'Valledupar',
                                 avatar_url: syncedUser.avatar || 'img/team-1.jpg'
-                            }], { onConflict: 'email' });
+                            };
+                            if (isUuid) payload.id = syncedUser.id;
+                            const { error } = await client.from('perfiles').upsert([payload], { onConflict: 'email' });
                             if (!error) sessionStorage.setItem(syncKey, '1');
-                            else console.warn('Sync perfil Google:', error.message);
                         } else {
+                            // Sincronizar desde la base de datos (perfiles) hacia la sesión local
+                            let changed = false;
+                            if (existing.nombre_completo && existing.nombre_completo !== syncedUser.name) {
+                                syncedUser.name = existing.nombre_completo;
+                                changed = true;
+                            }
+                            if (existing.telefono && existing.telefono !== syncedUser.phone) {
+                                syncedUser.phone = existing.telefono;
+                                changed = true;
+                            }
+                            if (existing.ciudad && existing.ciudad !== syncedUser.city) {
+                                syncedUser.city = existing.ciudad;
+                                changed = true;
+                            }
+                            if (existing.documento_identidad) {
+                                syncedUser.documentNumber = existing.documento_identidad;
+                            }
+                            if (existing.avatar_url && existing.avatar_url !== syncedUser.avatar) {
+                                syncedUser.avatar = existing.avatar_url;
+                                changed = true;
+                            }
+                            if (changed) {
+                                localStorage.setItem('renteasy_current_user', JSON.stringify(syncedUser));
+                                renderUser(syncedUser);
+                            }
                             sessionStorage.setItem(syncKey, '1');
                         }
                     } catch (err) {
-                        console.warn('Error sincronizando perfil Google en Supabase:', err);
+                        console.warn('Error sincronizando perfil en Supabase:', err);
                     }
                 };
 
@@ -481,12 +506,13 @@
                             const currentRole = isMasterAdmin ? 'admin' : ((curUser && curUser.role) || meta.role || localStorage.getItem('renteasy_pending_role') || 'conductor');
                             const syncedUser = {
                                 id: sbUser.id,
-                                name: meta.full_name || meta.name || (curUser && curUser.name) || sbUser.email.split('@')[0],
+                                name: (curUser && curUser.name) || meta.full_name || meta.name || sbUser.email.split('@')[0],
                                 email: sbUser.email,
                                 role: currentRole,
-                                avatar: meta.avatar_url || meta.picture || (curUser && curUser.avatar) || 'img/team-1.jpg',
-                                phone: meta.phone || (curUser && curUser.phone) || '',
-                                city: meta.city || (curUser && curUser.city) || 'Valledupar',
+                                avatar: (curUser && curUser.avatar) || meta.avatar_url || meta.picture || 'img/team-1.jpg',
+                                phone: (curUser && curUser.phone) || meta.phone || '',
+                                city: (curUser && curUser.city) || meta.city || 'Valledupar',
+                                documentNumber: (curUser && curUser.documentNumber) || '',
                                 provider: sbUser.app_metadata?.provider || 'google',
                                 loggedAt: (curUser && curUser.loggedAt) || new Date().toISOString()
                             };
@@ -514,12 +540,13 @@
                         const currentRole = isMasterAdmin ? 'admin' : ((curUser && curUser.role) || meta.role || localStorage.getItem('renteasy_pending_role') || 'conductor');
                         const syncedUser = {
                             id: sbUser.id,
-                            name: meta.full_name || meta.name || (curUser && curUser.name) || sbUser.email.split('@')[0],
+                            name: (curUser && curUser.name) || meta.full_name || meta.name || sbUser.email.split('@')[0],
                             email: sbUser.email,
                             role: currentRole,
-                            avatar: meta.avatar_url || meta.picture || (curUser && curUser.avatar) || 'img/team-1.jpg',
-                            phone: meta.phone || (curUser && curUser.phone) || '',
-                            city: meta.city || (curUser && curUser.city) || 'Valledupar',
+                            avatar: (curUser && curUser.avatar) || meta.avatar_url || meta.picture || 'img/team-1.jpg',
+                            phone: (curUser && curUser.phone) || meta.phone || '',
+                            city: (curUser && curUser.city) || meta.city || 'Valledupar',
+                            documentNumber: (curUser && curUser.documentNumber) || '',
                             provider: sbUser.app_metadata?.provider || 'google',
                             loggedAt: (curUser && curUser.loggedAt) || new Date().toISOString()
                         };
@@ -593,13 +620,23 @@
 
                                 <hr class="my-3">
                                 <div class="mb-2">
-                                    <label class="small font-weight-bold text-dark mb-1"><i class="fa fa-lock text-primary mr-1"></i> Cambiar Contraseña <span class="text-muted font-weight-normal">(opcional)</span></label>
-                                    <div class="form-row">
-                                        <div class="col-md-6 form-group mb-2">
-                                            <input type="password" id="mp-new-pass" class="form-control form-control-sm" placeholder="Nueva contraseña (mín. 6)" autocomplete="new-password">
+                                    <a href="javascript:void(0)" id="mp-toggle-change-pass" class="small font-weight-bold text-primary d-inline-flex align-items-center">
+                                        <i class="fa fa-key mr-1"></i> ¿Deseas cambiar tu contraseña?
+                                    </a>
+                                    <div id="mp-password-section" class="mt-2 p-3 bg-light border rounded d-none">
+                                        <div class="form-group mb-2">
+                                            <label class="small font-weight-bold text-dark mb-1">Contraseña Actual *</label>
+                                            <input type="password" id="mp-current-pass" class="form-control form-control-sm" placeholder="Ingresa tu contraseña actual" autocomplete="current-password">
                                         </div>
-                                        <div class="col-md-6 form-group mb-2">
-                                            <input type="password" id="mp-confirm-pass" class="form-control form-control-sm" placeholder="Confirmar contraseña" autocomplete="new-password">
+                                        <div class="form-row">
+                                            <div class="col-md-6 form-group mb-0">
+                                                <label class="small font-weight-bold text-dark mb-1">Nueva Contraseña *</label>
+                                                <input type="password" id="mp-new-pass" class="form-control form-control-sm" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+                                            </div>
+                                            <div class="col-md-6 form-group mb-0">
+                                                <label class="small font-weight-bold text-dark mb-1">Confirmar Nueva *</label>
+                                                <input type="password" id="mp-confirm-pass" class="form-control form-control-sm" placeholder="Repite la nueva" autocomplete="new-password">
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -622,6 +659,24 @@
         `;
 
         document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        const togglePassLink = document.getElementById('mp-toggle-change-pass');
+        const passSection = document.getElementById('mp-password-section');
+        if (togglePassLink && passSection) {
+            togglePassLink.addEventListener('click', function () {
+                const isHidden = passSection.classList.contains('d-none');
+                passSection.classList.toggle('d-none');
+                this.innerHTML = isHidden
+                    ? '<i class="fa fa-times mr-1"></i> Cancelar cambio de contraseña'
+                    : '<i class="fa fa-key mr-1"></i> ¿Deseas cambiar tu contraseña?';
+                if (!isHidden) {
+                    ['mp-current-pass', 'mp-new-pass', 'mp-confirm-pass'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.value = '';
+                    });
+                }
+            });
+        }
 
         // Listener de cambio de imagen en el modal
         let newAvatarData = null;
@@ -654,26 +709,23 @@
             const updatedName = document.getElementById('mp-name').value.trim();
             const updatedPhone = document.getElementById('mp-phone').value.trim();
             const updatedCity = document.getElementById('mp-city').value.trim();
+            const passOpen = document.getElementById('mp-password-section') && !document.getElementById('mp-password-section').classList.contains('d-none');
+            const currentPass = document.getElementById('mp-current-pass') ? document.getElementById('mp-current-pass').value : '';
             const newPass = document.getElementById('mp-new-pass') ? document.getElementById('mp-new-pass').value : '';
             const confirmPass = document.getElementById('mp-confirm-pass') ? document.getElementById('mp-confirm-pass').value : '';
 
-            if (newPass || confirmPass) {
-                if (newPass.length < 6) {
-                    alertBox.className = 'alert alert-danger small p-2 rounded';
-                    alertBox.innerHTML = '<i class="fa fa-times-circle mr-1"></i> La nueva contraseña debe tener al menos 6 caracteres.';
-                    alertBox.classList.remove('d-none');
-                    btn.disabled = false;
-                    btn.innerHTML = origHtml;
-                    return;
-                }
-                if (newPass !== confirmPass) {
-                    alertBox.className = 'alert alert-danger small p-2 rounded';
-                    alertBox.innerHTML = '<i class="fa fa-times-circle mr-1"></i> Las contraseñas no coinciden.';
-                    alertBox.classList.remove('d-none');
-                    btn.disabled = false;
-                    btn.innerHTML = origHtml;
-                    return;
-                }
+            const showMpErr = (msg) => {
+                alertBox.className = 'alert alert-danger small p-2 rounded';
+                alertBox.innerHTML = `<i class="fa fa-times-circle mr-1"></i> ${msg}`;
+                alertBox.classList.remove('d-none');
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            };
+
+            if (passOpen && (currentPass || newPass || confirmPass)) {
+                if (!currentPass) return showMpErr('Ingresa tu contraseña actual para verificar tu identidad.');
+                if (newPass.length < 6) return showMpErr('La nueva contraseña debe tener al menos 6 caracteres.');
+                if (newPass !== confirmPass) return showMpErr('Las nuevas contraseñas no coinciden.');
             }
 
             user.name = updatedName || user.name;
@@ -683,32 +735,68 @@
                 user.avatar = newAvatarData;
             }
 
-            // 1. Guardar en sesión local
+            // 1. Guardar en sesión local y lista local de usuarios
             localStorage.setItem('renteasy_current_user', JSON.stringify(user));
+            try {
+                const uList = JSON.parse(localStorage.getItem('renteasy_users')) || [];
+                const uIdx = uList.findIndex(item => item.email && user.email && item.email.toLowerCase() === user.email.toLowerCase());
+                if (uIdx >= 0) {
+                    uList[uIdx].name = user.name;
+                    uList[uIdx].phone = user.phone;
+                    uList[uIdx].city = user.city;
+                    uList[uIdx].avatar = user.avatar;
+                    localStorage.setItem('renteasy_users', JSON.stringify(uList));
+                }
+            } catch (_) { }
 
-            // 2. Actualizar en Supabase si está disponible
+            // 2. Actualizar en Supabase (perfiles + Auth user_metadata + contraseña si aplica)
             if (typeof getSupabaseClient === 'function') {
                 const client = getSupabaseClient();
                 if (client) {
                     try {
-                        await client.from('perfiles').upsert([{
-                            id: user.id,
-                            email: user.email,
-                            nombre_completo: user.name,
-                            telefono: user.phone,
-                            ciudad: user.city,
-                            avatar_url: user.avatar
-                        }], { onConflict: 'email' });
-                        if (newPass && client.auth) {
+                        if (passOpen && newPass && client.auth) {
+                            const { error: checkErr } = await client.auth.signInWithPassword({ email: user.email, password: currentPass });
+                            if (checkErr) {
+                                return showMpErr('La contraseña actual es incorrecta.');
+                            }
                             const { error: passErr } = await client.auth.updateUser({ password: newPass });
                             if (passErr) {
-                                alertBox.className = 'alert alert-danger small p-2 rounded';
-                                alertBox.innerHTML = `<i class="fa fa-times-circle mr-1"></i> Perfil guardado, pero no se pudo cambiar la clave: ${passErr.message}`;
-                                alertBox.classList.remove('d-none');
-                                btn.disabled = false;
-                                btn.innerHTML = origHtml;
-                                return;
+                                return showMpErr(`No se pudo cambiar la clave: ${passErr.message}`);
                             }
+                        }
+
+                        // Actualizar primero por email en public.perfiles
+                        const { data: updatedRows, error: updErr } = await client
+                            .from('perfiles')
+                            .update({
+                                nombre_completo: user.name,
+                                telefono: user.phone,
+                                ciudad: user.city,
+                                avatar_url: user.avatar
+                            })
+                            .eq('email', user.email)
+                            .select('id');
+
+                        if (updErr || !updatedRows || updatedRows.length === 0) {
+                            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(user.id || ''));
+                            const insPayload = {
+                                email: user.email,
+                                nombre_completo: user.name,
+                                telefono: user.phone || '',
+                                ciudad: user.city || 'Valledupar',
+                                rol: user.role || 'conductor',
+                                avatar_url: user.avatar
+                            };
+                            if (isUuid) insPayload.id = user.id;
+                            const { error: upsErr } = await client.from('perfiles').upsert([insPayload], { onConflict: 'email' });
+                            if (upsErr) console.warn('Error upsert perfil en Supabase:', upsErr);
+                        }
+
+                        // Sincronizar también en auth.users metadata para que Google no sobrescriba el nombre
+                        if (client.auth) {
+                            await client.auth.updateUser({
+                                data: { full_name: user.name, name: user.name, phone: user.phone, city: user.city }
+                            }).catch(() => {});
                         }
                     } catch(err) {
                         console.warn("Error actualizando perfil en Supabase:", err);
@@ -716,7 +804,7 @@
                 }
             }
 
-            if (newPass) {
+            if (passOpen && newPass) {
                 try {
                     const uList = JSON.parse(localStorage.getItem('renteasy_users')) || [];
                     uList.forEach(item => {
@@ -724,8 +812,12 @@
                     });
                     localStorage.setItem('renteasy_users', JSON.stringify(uList));
                 } catch (_) { }
-                if (document.getElementById('mp-new-pass')) document.getElementById('mp-new-pass').value = '';
-                if (document.getElementById('mp-confirm-pass')) document.getElementById('mp-confirm-pass').value = '';
+                ['mp-current-pass', 'mp-new-pass', 'mp-confirm-pass'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                if (passSection) passSection.classList.add('d-none');
+                if (togglePassLink) togglePassLink.innerHTML = '<i class="fa fa-key mr-1"></i> ¿Deseas cambiar tu contraseña?';
             }
 
             // Actualizar vista en el navbar
