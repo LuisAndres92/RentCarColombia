@@ -968,14 +968,23 @@
                 alertBox.removeClass('d-none alert-danger alert-success').addClass('alert-info')
                     .html('<i class="fa fa-spinner fa-spin mr-1"></i> Actualizando contraseña en el servidor...');
 
-                // 1. Actualizar en Supabase Auth si hay sesión activa por el token
+                // 1. Actualizar en Supabase Auth usando la sesión del token de recuperación
+                let sbUpdatedEmail = '';
                 if (typeof getSupabaseClient === 'function') {
                     const client = getSupabaseClient();
                     if (client && client.auth) {
                         try {
-                            await client.auth.updateUser({ password: newPass });
+                            const { data: updData, error: updErr } = await client.auth.updateUser({ password: newPass });
+                            if (updErr) {
+                                alertBox.removeClass('d-none alert-info alert-success').addClass('alert-danger')
+                                    .html(`<i class="fa fa-times-circle mr-1"></i> No se pudo actualizar la contraseña: ${updErr.message || 'El enlace expiró. Solicita un nuevo correo.'}`);
+                                return;
+                            }
+                            sbUpdatedEmail = updData?.user?.email || '';
                         } catch (err) {
-                            console.warn("Error Supabase updateUser:", err);
+                            alertBox.removeClass('d-none alert-info alert-success').addClass('alert-danger')
+                                .html(`<i class="fa fa-times-circle mr-1"></i> Error conectando con Supabase: ${err.message || err}`);
+                            return;
                         }
                     }
                 }
@@ -984,7 +993,7 @@
                 let users = [];
                 try { users = JSON.parse(localStorage.getItem('renteasy_users')) || []; } catch (e) {}
                 const currentUser = JSON.parse(localStorage.getItem('renteasy_current_user') || '{}');
-                const targetEmail = currentUser.email || '';
+                const targetEmail = sbUpdatedEmail || currentUser.email || '';
                 
                 users.forEach(u => {
                     if (targetEmail && u.email.toLowerCase() === targetEmail.toLowerCase()) {
