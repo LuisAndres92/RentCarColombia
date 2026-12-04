@@ -1466,12 +1466,12 @@ window.openDocumentPreview = async function (dataUrl, title, passwordHint) {
     bodyEl.innerHTML = `<iframe src="${viewUrl}" style="width:100%;height:72vh;border:0;border-radius:8px;background:#ffffff;"></iframe>`;
 };
 
-/** ================= CONTROL GLOBAL DE INACTIVIDAD (30 MINUTOS REALES) ================= **/
+/** ================= CONTROL GLOBAL DE INACTIVIDAD (10 MINUTOS REALES) ================= **/
 (function initGlobalInactivityGuard() {
     if (window._rentcarInactivityInitialized) return;
     window._rentcarInactivityInitialized = true;
 
-    const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
+    const INACTIVITY_LIMIT_MS = 10 * 60 * 1000;
     let lastWrite = 0;
 
     function isTimedOut() {

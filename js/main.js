@@ -159,7 +159,7 @@
      * Límite: 30 minutos sin interacción física del usuario.
      * =========================================================================
      */
-    const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 minutos
+    const INACTIVITY_LIMIT_MS = 10 * 60 * 1000; // 10 minutos
 
     function isSessionTimedOut() {
         const currentUser = localStorage.getItem('renteasy_current_user');
