@@ -605,9 +605,14 @@
                                         <input type="tel" id="mp-phone" class="form-control" placeholder="+57 300 000 0000" style="height: 44px;">
                                     </div>
                                     <div class="col-md-6 form-group mb-3">
-                                        <label class="small font-weight-bold text-dark">Ciudad</label>
-                                        <input type="text" id="mp-city" class="form-control" placeholder="Valledupar" style="height: 44px;">
+                                        <label class="small font-weight-bold text-dark">Documento (Cédula / NIT)</label>
+                                        <input type="text" id="mp-document" class="form-control" placeholder="Ej. 1065609160" style="height: 44px;">
                                     </div>
+                                </div>
+
+                                <div class="form-group mb-3">
+                                    <label class="small font-weight-bold text-dark">Ciudad</label>
+                                    <input type="text" id="mp-city" class="form-control" placeholder="Valledupar" style="height: 44px;">
                                 </div>
 
                                 <div class="form-group mb-3">
@@ -708,6 +713,7 @@
             let user = JSON.parse(localStorage.getItem('renteasy_current_user')) || {};
             const updatedName = document.getElementById('mp-name').value.trim();
             const updatedPhone = document.getElementById('mp-phone').value.trim();
+            const updatedDoc = document.getElementById('mp-document') ? document.getElementById('mp-document').value.trim() : '';
             const updatedCity = document.getElementById('mp-city').value.trim();
             const passOpen = document.getElementById('mp-password-section') && !document.getElementById('mp-password-section').classList.contains('d-none');
             const currentPass = document.getElementById('mp-current-pass') ? document.getElementById('mp-current-pass').value : '';
@@ -729,7 +735,8 @@
             }
 
             user.name = updatedName || user.name;
-            user.phone = updatedPhone || user.phone;
+            user.phone = updatedPhone;
+            user.documentNumber = updatedDoc;
             user.city = updatedCity || user.city;
             if (newAvatarData) {
                 user.avatar = newAvatarData;
@@ -743,6 +750,7 @@
                 if (uIdx >= 0) {
                     uList[uIdx].name = user.name;
                     uList[uIdx].phone = user.phone;
+                    uList[uIdx].documentNumber = user.documentNumber;
                     uList[uIdx].city = user.city;
                     uList[uIdx].avatar = user.avatar;
                     localStorage.setItem('renteasy_users', JSON.stringify(uList));
@@ -765,41 +773,44 @@
                             }
                         }
 
-                        // Actualizar primero por email en public.perfiles
+                        // Actualizar todos los campos en public.perfiles (por email sin importar mayúsculas)
+                        const updateFields = {
+                            nombre_completo: user.name,
+                            telefono: user.phone || '',
+                            ciudad: user.city || 'Valledupar',
+                            documento_identidad: user.documentNumber || '',
+                            avatar_url: user.avatar
+                        };
                         const { data: updatedRows, error: updErr } = await client
                             .from('perfiles')
-                            .update({
-                                nombre_completo: user.name,
-                                telefono: user.phone,
-                                ciudad: user.city,
-                                avatar_url: user.avatar
-                            })
-                            .eq('email', user.email)
+                            .update(updateFields)
+                            .ilike('email', user.email)
                             .select('id');
 
-                        if (updErr || !updatedRows || updatedRows.length === 0) {
+                        if (updErr) {
+                            return showMpErr(`Error guardando en Supabase: ${updErr.message}`);
+                        }
+                        if (!updatedRows || updatedRows.length === 0) {
                             const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(user.id || ''));
-                            const insPayload = {
+                            const insPayload = Object.assign({
                                 email: user.email,
-                                nombre_completo: user.name,
-                                telefono: user.phone || '',
-                                ciudad: user.city || 'Valledupar',
-                                rol: user.role || 'conductor',
-                                avatar_url: user.avatar
-                            };
+                                rol: user.role || 'conductor'
+                            }, updateFields);
                             if (isUuid) insPayload.id = user.id;
                             const { error: upsErr } = await client.from('perfiles').upsert([insPayload], { onConflict: 'email' });
-                            if (upsErr) console.warn('Error upsert perfil en Supabase:', upsErr);
+                            if (upsErr) {
+                                return showMpErr(`Error guardando en Supabase: ${upsErr.message}`);
+                            }
                         }
 
-                        // Sincronizar también en auth.users metadata para que Google no sobrescriba el nombre
+                        // Sincronizar también en auth.users metadata para que Google no sobrescriba los datos
                         if (client.auth) {
                             await client.auth.updateUser({
-                                data: { full_name: user.name, name: user.name, phone: user.phone, city: user.city }
+                                data: { full_name: user.name, name: user.name, phone: user.phone, city: user.city, documentNumber: user.documentNumber }
                             }).catch(() => {});
                         }
                     } catch(err) {
-                        console.warn("Error actualizando perfil en Supabase:", err);
+                        return showMpErr(`Error de conexión con Supabase: ${err.message || err}`);
                     }
                 }
             }
@@ -857,6 +868,7 @@
         const elName = document.getElementById('mp-name');
         const elEmail = document.getElementById('mp-email');
         const elPhone = document.getElementById('mp-phone');
+        const elDoc = document.getElementById('mp-document');
         const elCity = document.getElementById('mp-city');
         const elAvatar = document.getElementById('mp-avatar-preview');
         const elRole = document.getElementById('mp-role-text');
@@ -864,6 +876,7 @@
         if (elName) elName.value = user.name || '';
         if (elEmail) elEmail.value = user.email || '';
         if (elPhone) elPhone.value = user.phone || '';
+        if (elDoc) elDoc.value = user.documentNumber || user.cedula || '';
         if (elCity) elCity.value = user.city || 'Valledupar';
         if (elAvatar) elAvatar.src = user.avatar || 'img/team-1.jpg';
         if (elRole) elRole.textContent = user.role || 'Conductor';
