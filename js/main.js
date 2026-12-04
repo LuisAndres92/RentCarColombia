@@ -1,10 +1,11 @@
 (function ($) {
     "use strict";
 
-    // Si Supabase redirige un enlace de recuperación de contraseña a index.html, reenviar a LOGIN.html conservando el token
+    // Si Supabase redirige un enlace de recuperación de contraseña a index.html (hash #type=recovery o PKCE ?code=), reenviar a LOGIN.html
     if (!window.location.pathname.toLowerCase().includes('login.html') &&
-        (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery'))) {
-        window.location.replace('LOGIN.html?action=reset-password' + window.location.hash);
+        (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery') || window.location.search.includes('code='))) {
+        const extraQuery = window.location.search ? '&' + window.location.search.slice(1) : '';
+        window.location.replace('LOGIN.html?action=reset-password' + extraQuery + window.location.hash);
         return;
     }
     
