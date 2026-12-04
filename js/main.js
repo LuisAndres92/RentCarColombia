@@ -591,6 +591,19 @@
                                     </div>
                                 </div>
 
+                                <hr class="my-3">
+                                <div class="mb-2">
+                                    <label class="small font-weight-bold text-dark mb-1"><i class="fa fa-lock text-primary mr-1"></i> Cambiar Contraseña <span class="text-muted font-weight-normal">(opcional)</span></label>
+                                    <div class="form-row">
+                                        <div class="col-md-6 form-group mb-2">
+                                            <input type="password" id="mp-new-pass" class="form-control form-control-sm" placeholder="Nueva contraseña (mín. 6)" autocomplete="new-password">
+                                        </div>
+                                        <div class="col-md-6 form-group mb-2">
+                                            <input type="password" id="mp-confirm-pass" class="form-control form-control-sm" placeholder="Confirmar contraseña" autocomplete="new-password">
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div id="mp-alert" class="alert d-none small p-2 rounded" role="alert"></div>
 
                                 <div class="d-flex justify-content-between mt-4">
@@ -641,6 +654,27 @@
             const updatedName = document.getElementById('mp-name').value.trim();
             const updatedPhone = document.getElementById('mp-phone').value.trim();
             const updatedCity = document.getElementById('mp-city').value.trim();
+            const newPass = document.getElementById('mp-new-pass') ? document.getElementById('mp-new-pass').value : '';
+            const confirmPass = document.getElementById('mp-confirm-pass') ? document.getElementById('mp-confirm-pass').value : '';
+
+            if (newPass || confirmPass) {
+                if (newPass.length < 6) {
+                    alertBox.className = 'alert alert-danger small p-2 rounded';
+                    alertBox.innerHTML = '<i class="fa fa-times-circle mr-1"></i> La nueva contraseña debe tener al menos 6 caracteres.';
+                    alertBox.classList.remove('d-none');
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    return;
+                }
+                if (newPass !== confirmPass) {
+                    alertBox.className = 'alert alert-danger small p-2 rounded';
+                    alertBox.innerHTML = '<i class="fa fa-times-circle mr-1"></i> Las contraseñas no coinciden.';
+                    alertBox.classList.remove('d-none');
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                    return;
+                }
+            }
 
             user.name = updatedName || user.name;
             user.phone = updatedPhone || user.phone;
@@ -657,18 +691,41 @@
                 const client = getSupabaseClient();
                 if (client) {
                     try {
-                        await client.from('perfiles').upsert({
+                        await client.from('perfiles').upsert([{
                             id: user.id,
                             email: user.email,
                             nombre_completo: user.name,
                             telefono: user.phone,
                             ciudad: user.city,
                             avatar_url: user.avatar
-                        });
+                        }], { onConflict: 'email' });
+                        if (newPass && client.auth) {
+                            const { error: passErr } = await client.auth.updateUser({ password: newPass });
+                            if (passErr) {
+                                alertBox.className = 'alert alert-danger small p-2 rounded';
+                                alertBox.innerHTML = `<i class="fa fa-times-circle mr-1"></i> Perfil guardado, pero no se pudo cambiar la clave: ${passErr.message}`;
+                                alertBox.classList.remove('d-none');
+                                btn.disabled = false;
+                                btn.innerHTML = origHtml;
+                                return;
+                            }
+                        }
                     } catch(err) {
                         console.warn("Error actualizando perfil en Supabase:", err);
                     }
                 }
+            }
+
+            if (newPass) {
+                try {
+                    const uList = JSON.parse(localStorage.getItem('renteasy_users')) || [];
+                    uList.forEach(item => {
+                        if (item.email && user.email && item.email.toLowerCase() === user.email.toLowerCase()) item.password = newPass;
+                    });
+                    localStorage.setItem('renteasy_users', JSON.stringify(uList));
+                } catch (_) { }
+                if (document.getElementById('mp-new-pass')) document.getElementById('mp-new-pass').value = '';
+                if (document.getElementById('mp-confirm-pass')) document.getElementById('mp-confirm-pass').value = '';
             }
 
             // Actualizar vista en el navbar
