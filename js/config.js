@@ -835,28 +835,51 @@ function renderRegisteredBrandsCarousel() {
     }
 
     const brandCounts = {};
+    const brandDisplay = {};
     cars.forEach(c => {
         if (c.brand) {
-            const b = c.brand.trim();
-            brandCounts[b] = (brandCounts[b] || 0) + 1;
+            const raw = c.brand.trim();
+            const key = raw.toUpperCase();
+            brandCounts[key] = (brandCounts[key] || 0) + 1;
+            if (!brandDisplay[key]) brandDisplay[key] = raw;
         }
     });
 
     const uniqueBrands = Object.keys(brandCounts);
     if (uniqueBrands.length === 0) return;
 
+    const brandSlugMap = {
+        RENAULT: 'renault', CHEVROLET: 'chevrolet', MAZDA: 'mazda', KIA: 'kia',
+        TOYOTA: 'toyota', HYUNDAI: 'hyundai', NISSAN: 'nissan', VOLKSWAGEN: 'volkswagen',
+        VW: 'volkswagen', SUZUKI: 'suzuki', FORD: 'ford', 'MERCEDES-BENZ': 'mercedes',
+        MERCEDES: 'mercedes', BMW: 'bmw', AUDI: 'audi', JEEP: 'jeep', HONDA: 'honda',
+        MITSUBISHI: 'mitsubishi', SUBARU: 'subaru', PEUGEOT: 'peugeot', CITROEN: 'citroen',
+        FIAT: 'fiat', VOLVO: 'volvo', DODGE: 'dodge', RAM: 'ram', MINI: 'mini',
+        PORSCHE: 'porsche', 'LAND ROVER': 'landrover', JAGUAR: 'jaguar', TESLA: 'tesla',
+        BYD: 'byd', MG: 'mg', OPEL: 'opel', SEAT: 'seat', SKODA: 'skoda',
+        CHERY: 'chery', BAJAJ: 'bajaj', YAMAHA: 'yamaha'
+    };
+
+    const renderBrandLogo = (key, label) => {
+        const cleanKey = key.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const slug = brandSlugMap[cleanKey] || cleanKey.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return `<img src="https://cdn.simpleicons.org/${slug}/1C1E32" alt="${label}" style="width:48px;height:48px;object-fit:contain;margin-bottom:8px;" onerror="this.outerHTML='<i class=\\'fa fa-car\\'></i>'">`;
+    };
+
     if (window.jQuery && $(container).hasClass('owl-loaded')) {
         $(container).trigger('destroy.owl.carousel').removeClass('owl-loaded owl-hidden');
         $(container).find('.owl-stage-outer').children().unwrap();
     }
 
-    container.innerHTML = uniqueBrands.map(b => `
+    container.innerHTML = uniqueBrands.map(key => {
+        const label = brandDisplay[key];
+        return `
         <div class="brand-vendor-card">
-            <i class="fa fa-car"></i>
-            <div class="brand-name">${b}</div>
-            <div class="car-count">${brandCounts[b]} ${brandCounts[b] === 1 ? 'auto activo' : 'autos activos'}</div>
-        </div>
-    `).join('');
+            ${renderBrandLogo(key, label)}
+            <div class="brand-name">${label}</div>
+            <div class="car-count">${brandCounts[key]} ${brandCounts[key] === 1 ? 'auto activo' : 'autos activos'}</div>
+        </div>`;
+    }).join('');
 
     if (window.jQuery && $.fn.owlCarousel) {
         $(container).owlCarousel({
