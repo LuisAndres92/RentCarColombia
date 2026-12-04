@@ -543,7 +543,7 @@
     <script src="js/supabase-client.js?v=20261125_35"></script>
 
     <!-- Template Javascript, Custom Scripts & Config -->
-    <script src="js/main.js?v=20261204_68"></script>
+    <script src="js/main.js?v=20261204_69"></script>
     <script src="js/config.js?v=20261125_53"></script>
     <script src="js/scripts.js?v=20261125_53"></script>
 
@@ -981,6 +981,9 @@
                                 return;
                             }
                             sbUpdatedEmail = updData?.user?.email || '';
+                            // Cerrar la sesión temporal de recuperación para que inicie sesión con su nueva clave
+                            localStorage.removeItem('renteasy_current_user');
+                            await client.auth.signOut({ scope: 'local' });
                         } catch (err) {
                             alertBox.removeClass('d-none alert-info alert-success').addClass('alert-danger')
                                 .html(`<i class="fa fa-times-circle mr-1"></i> Error conectando con Supabase: ${err.message || err}`);

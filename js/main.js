@@ -452,10 +452,13 @@
                     }
                 };
 
+                const isRecoveryOnLogin = window.location.pathname.toLowerCase().includes('login.html') &&
+                    (window.location.search.includes('action=reset-password') || window.location.hash.includes('type=recovery') || window.location.search.includes('code='));
+
                 // Escuchar cambios de autenticación
                 if (typeof client.auth.onAuthStateChange === 'function') {
                     client.auth.onAuthStateChange((event, session) => {
-                        if (event === 'PASSWORD_RECOVERY') {
+                        if (event === 'PASSWORD_RECOVERY' || isRecoveryOnLogin) {
                             if (!window.location.pathname.toLowerCase().includes('login.html')) {
                                 window.location.replace('LOGIN.html?action=reset-password');
                             }
@@ -495,6 +498,7 @@
                 }
 
                 client.auth.getSession().then(({ data: { session } }) => {
+                    if (isRecoveryOnLogin) return;
                     if (sessionStorage.getItem('renteasy_explicit_logout') === 'true' || window.location.search.includes('action=logged_out') || window.location.search.includes('reason=timeout') || isSessionTimedOut()) {
                         if (isSessionTimedOut()) {
                             performInactivityLogout();
