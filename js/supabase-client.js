@@ -69,6 +69,7 @@ async function dbGetVehiculos() {
                         image: v.imagen_url || v.image || 'img/car-rent-1.png',
                         images: Array.isArray(v.galeria_imagenes) && v.galeria_imagenes.length > 0 ? v.galeria_imagenes : [v.imagen_url || v.image || 'img/car-rent-1.png'],
                         priceNegotiation: (v.negociacion_tarifa && v.negociacion_tarifa.status) ? v.negociacion_tarifa : null,
+                        featured: !!(v.negociacion_tarifa && v.negociacion_tarifa._soatMeta && v.negociacion_tarifa._soatMeta.featured),
                         soatOwnerDoc: (v.negociacion_tarifa && v.negociacion_tarifa._soatMeta && v.negociacion_tarifa._soatMeta.ownerDoc) || v.soat_tomador_doc || '',
                         soatPdfPassword: (v.negociacion_tarifa && v.negociacion_tarifa._soatMeta && v.negociacion_tarifa._soatMeta.pdfPwd) || v.soat_pdf_clave || '',
                         status: v.estado || v.status || 'Activo',
@@ -165,11 +166,12 @@ async function dbSaveVehiculo(vehiculo) {
                 descripcion: vehiculo.description || vehiculo.desc || '',
                 imagen_url: vehiculo.image || 'img/car-rent-1.png',
                 galeria_imagenes: uploadedGallery,
-                negociacion_tarifa: (vehiculo.priceNegotiation || vehiculo.soatOwnerDoc || vehiculo.soatPdfPassword)
+                negociacion_tarifa: (vehiculo.priceNegotiation || vehiculo.soatOwnerDoc || vehiculo.soatPdfPassword || vehiculo.featured)
                     ? Object.assign({}, vehiculo.priceNegotiation || {}, {
                         _soatMeta: {
                             ownerDoc: vehiculo.soatOwnerDoc || '',
-                            pdfPwd: vehiculo.soatPdfPassword || ''
+                            pdfPwd: vehiculo.soatPdfPassword || '',
+                            featured: !!vehiculo.featured
                         }
                     })
                     : null,
@@ -247,11 +249,12 @@ async function dbUpdateVehiculo(vehiculo) {
                 soat_vencimiento: vehiculo.soatExpiry || null,
                 soat_estado: vehiculo.soatStatus || 'Pendiente',
                 foto_placa_privada: vehiculo.platePhoto || null,
-                negociacion_tarifa: (vehiculo.priceNegotiation || vehiculo.soatOwnerDoc || vehiculo.soatPdfPassword)
+                negociacion_tarifa: (vehiculo.priceNegotiation || vehiculo.soatOwnerDoc || vehiculo.soatPdfPassword || vehiculo.featured)
                     ? Object.assign({}, vehiculo.priceNegotiation || {}, {
                         _soatMeta: {
                             ownerDoc: vehiculo.soatOwnerDoc || '',
-                            pdfPwd: vehiculo.soatPdfPassword || ''
+                            pdfPwd: vehiculo.soatPdfPassword || '',
+                            featured: !!vehiculo.featured
                         }
                     })
                     : null

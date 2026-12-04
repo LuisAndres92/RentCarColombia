@@ -223,6 +223,7 @@
                             <span class="badge badge-primary position-absolute px-3 py-2" style="top: 12px; left: 12px; font-size: 12px; border-radius: 20px; z-index: 3;">
                                 <i class="fa fa-map-marker-alt mr-1"></i> ${displayCity}
                             </span>
+                            ${car.featured ? `<span class="badge badge-warning text-dark position-absolute px-2 py-1 font-weight-bold shadow-sm" style="top: 46px; left: 12px; font-size: 11px; border-radius: 12px; z-index: 3;"><i class="fa fa-star mr-1"></i>Destacado</span>` : ''}
                             <span class="badge badge-dark position-absolute px-2 py-1" style="top: 12px; right: 12px; font-size: 11px; z-index: 3;">
                                 ${displayCat}
                             </span>

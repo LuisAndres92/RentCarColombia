@@ -1306,8 +1306,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 `;
             } else if (b.status === 'En Curso') {
                 actionHtml = `
-                    <button class="btn btn-sm btn-success font-weight-bold shadow-sm" onclick="openCheckOutModal('${b.id}')">
-                        <i class="fa fa-flag-checkered mr-1"></i> Recibir (Check-out)
+                    <div class="d-flex flex-column" style="gap:4px;">
+                        <button class="btn btn-sm btn-success font-weight-bold shadow-sm" onclick="openCheckOutModal('${b.id}')">
+                            <i class="fa fa-flag-checkered mr-1"></i> Recibir (Check-out)
+                        </button>
+                        <button class="btn btn-xs btn-outline-danger font-weight-bold" onclick="reportDisputeOwner('${b.id}')">
+                            <i class="fa fa-exclamation-triangle mr-1"></i> Disputa
+                        </button>
+                    </div>
+                `;
+            } else if (b.status === 'Finalizada') {
+                actionHtml = `
+                    <button class="btn btn-xs btn-outline-danger font-weight-bold" onclick="reportDisputeOwner('${b.id}')">
+                        <i class="fa fa-exclamation-triangle mr-1"></i> Reportar Disputa
                     </button>
                 `;
             } else if (b.status === 'Finalizada') {
@@ -2354,6 +2365,34 @@ document.addEventListener('DOMContentLoaded', function () {
             window.openAppConfirmModal({ title: 'Eliminar vehículo', message: '¿Estás seguro de que deseas eliminar este vehículo de tu catálogo?', confirmText: 'Eliminar', onConfirm: doDelete });
         } else {
             doDelete();
+        }
+    };
+
+    window.reportDisputeOwner = function (bookingId) {
+        const bookings = getAllBookings();
+        const b = bookings.find(item => String(item.id) === String(bookingId));
+        if (!b) return;
+        const doDispute = async () => {
+            b.status = 'Disputa';
+            localStorage.setItem('renteasy_bookings', JSON.stringify(bookings));
+            if (typeof dbUpdateReservaEstado === 'function') await dbUpdateReservaEstado(b.id, 'Disputa');
+            if (typeof window.logSystemEvent === 'function') {
+                window.logSystemEvent('Disputas', 'Disputa reportada por propietario', `Reserva #${b.id} (${b.carName})`);
+            }
+            if (typeof window.broadcastLiveSync === 'function') window.broadcastLiveSync('bookings_updated');
+            renderBookingRequests();
+            if (typeof window.showAppAlert === 'function') window.showAppAlert('Disputa abierta. El administrador revisará el caso y la fianza en el Centro de Arbitraje.');
+        };
+        if (typeof window.openAppConfirmModal === 'function') {
+            window.openAppConfirmModal({
+                title: 'Abrir Disputa sobre Fianza',
+                message: `¿Deseas reportar un daño o incumplimiento en la reserva <strong>#${String(b.id).slice(0, 10)}</strong> para que el Administrador retenga/arbitre la fianza?`,
+                confirmText: 'Sí, abrir disputa',
+                confirmClass: 'btn-danger',
+                onConfirm: doDispute
+            });
+        } else {
+            doDispute();
         }
     };
 

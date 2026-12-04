@@ -53,8 +53,29 @@ function initCarCatalog() {
         }
     }
 
+    function populateCityFilter(activeCars) {
+        if (!filterCity) return;
+        const prev = filterCity.value || 'all';
+        const cityMap = new Map();
+        (activeCars || []).forEach(c => {
+            const raw = String(c.city || '').trim();
+            if (raw && raw !== 'undefined') {
+                const key = raw.toLowerCase();
+                if (!cityMap.has(key)) cityMap.set(key, raw);
+            }
+        });
+        const sorted = Array.from(cityMap.values()).sort((a, b) => a.localeCompare(b, 'es'));
+        filterCity.innerHTML = '<option value="all">Todas las ciudades</option>' +
+            sorted.map(city => `<option value="${city}">${city}</option>`).join('');
+        if (prev !== 'all' && sorted.some(c => c.toLowerCase() === prev.toLowerCase())) {
+            const match = sorted.find(c => c.toLowerCase() === prev.toLowerCase());
+            if (match) filterCity.value = match;
+        }
+    }
+
     function renderCatalog() {
         const allCars = getStoredCars().filter(c => c.status === 'Activo');
+        populateCityFilter(allCars);
         
         const cityVal = filterCity ? filterCity.value : 'all';
         const categoryVal = (filterCategory && filterCategory.value !== 'all') ? filterCategory.value : (paramCategory || 'all');
@@ -67,7 +88,7 @@ function initCarCatalog() {
             const matchBrand = (!paramBrand || !paramBrand.trim()) ? true : (car.brand && car.brand.toLowerCase() === paramBrand.toLowerCase().trim());
             const matchModel = (!paramModel || !paramModel.trim()) ? true : (car.model && car.model.toLowerCase().includes(paramModel.toLowerCase().trim()));
             return matchCity && matchCategory && matchTrans && matchBrand && matchModel;
-        });
+        }).sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
 
         if (counterBadge) {
             counterBadge.innerText = `${filtered.length} vehículos disponibles`;

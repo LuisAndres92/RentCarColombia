@@ -705,6 +705,7 @@ window.toggleFeatureCar = function (carId) {
         const prev = !!car.featured;
         car.featured = !prev;
         saveCars(cars);
+        if (typeof dbUpdateVehiculo === 'function') dbUpdateVehiculo(car).catch(() => {});
         recordAdminLog('Flota', car.featured ? 'Vehículo destacado' : 'Vehículo quitado de destacados', `${car.fullName}`, [{ field: `Destacado: ${car.fullName}`, before: prev ? 'Sí' : 'No', after: car.featured ? 'Sí' : 'No' }]);
         renderFleetModeration(document.getElementById('fleet-filter-status')?.value || 'all');
         notifySaved(car.featured ? `"${car.fullName}" marcado como Destacado.` : `"${car.fullName}" quitado de Destacados.`);
@@ -920,7 +921,11 @@ function renderBookingsAndDisputes() {
             </td>
             <td>
                 <div class="small font-weight-bold">${b.renterName}</div>
-                <small class="text-muted">${b.renterPhone}</small>
+                <small class="text-muted d-block">${b.renterPhone}</small>
+                <div class="d-flex flex-wrap mt-1" style="gap:4px;">
+                    ${b.driverIdImg ? `<button type="button" class="badge badge-primary border-0" style="font-size:10px;cursor:pointer;" onclick="window.openDocumentPreview(this.dataset.doc, 'Cédula Conductor - ${b.renterName}')" data-doc="${String(b.driverIdImg).replace(/"/g, '&quot;')}">Ver Cédula</button>` : ''}
+                    ${b.driverLicenseImg ? `<button type="button" class="badge badge-info border-0" style="font-size:10px;cursor:pointer;" onclick="window.openDocumentPreview(this.dataset.doc, 'Licencia Conductor - ${b.renterName}')" data-doc="${String(b.driverLicenseImg).replace(/"/g, '&quot;')}">Ver Licencia</button>` : ''}
+                </div>
             </td>
             <td>
                 <div class="small font-weight-bold">${b.ownerName || 'Anfitrión'}</div>
@@ -932,7 +937,9 @@ function renderBookingsAndDisputes() {
             <td>
                 <div class="font-weight-bold text-dark">$${formatCop(b.totalPrice)} COP</div>
                 ${b.couponApplied ? `<small class="text-info d-block font-weight-bold"><i class="fa fa-tag mr-1"></i>Cupón: ${b.couponApplied} (-$${formatCop(b.discountAmount || 0)})</small>` : ''}
-                <small class="text-success font-weight-semi-bold">Comisión (${b.platformFeePercent || 15}%): $${formatCop(b.platformFee || Math.round((b.totalPrice || 0) * 0.15))}</small>
+                <small class="text-success font-weight-semi-bold d-block">Comisión (${b.platformFeePercent || 15}%): $${formatCop(b.platformFee || Math.round((b.totalPrice || 0) * 0.15))}</small>
+                <small class="text-muted">${b.paymentMethod || 'Wompi / PSE'} &bull; ${b.paymentStatus || 'Pendiente'}</small>
+                ${b.paymentReceipt ? `<button type="button" class="badge badge-warning text-dark border-0 mt-1 d-block" style="font-size:10px;cursor:pointer;" onclick="window.openDocumentPreview(this.dataset.doc, 'Comprobante de Pago - #${String(b.id).slice(0,8)}')" data-doc="${String(b.paymentReceipt).replace(/"/g, '&quot;')}"><i class="fa fa-receipt mr-1"></i>Ver Comprobante</button>` : ''}
             </td>
             <td>
                 <span class="badge ${b.status === 'Aceptada' || b.status === 'Completada' || b.status === 'Finalizada' ? 'badge-success' : b.status === 'En Curso' ? 'badge-primary' : b.status === 'Disputa' ? 'badge-danger font-weight-bold' : b.status === 'Rechazada' ? 'badge-secondary' : 'badge-warning'} px-2 py-1">
@@ -953,7 +960,7 @@ function renderBookingsAndDisputes() {
                             Estado
                         </button>
                         <div class="dropdown-menu dropdown-menu-right">
-                            <a class="dropdown-item text-success" href="javascript:void(0);" onclick="changeBookingStatusAdmin('${b.id}', 'Completada')"><i class="fa fa-check mr-2"></i> Marcar Completada</a>
+                            <a class="dropdown-item text-success" href="javascript:void(0);" onclick="changeBookingStatusAdmin('${b.id}', 'Finalizada')"><i class="fa fa-check mr-2"></i> Marcar Finalizada</a>
                             <a class="dropdown-item text-warning" href="javascript:void(0);" onclick="changeBookingStatusAdmin('${b.id}', 'Disputa')"><i class="fa fa-exclamation-triangle mr-2"></i> Abrir Disputa</a>
                             <a class="dropdown-item text-danger" href="javascript:void(0);" onclick="changeBookingStatusAdmin('${b.id}', 'Cancelada')"><i class="fa fa-ban mr-2"></i> Cancelar Viaje</a>
                         </div>
@@ -972,15 +979,16 @@ window.resolveDisputeAction = function (bookingId, winner) {
     if (b) {
         const dep = Number(b.deposit || defaultDep);
         if (winner === 'conductor') {
-            b.status = 'Completada';
+            b.status = 'Finalizada';
             b.disputeResolution = `Fianza de $${formatCop(dep)} reembolsada al conductor.`;
             alert(`Disputa resuelta: Depósito de garantía ($${formatCop(dep)} COP) liberado a favor del conductor (${b.renterName}).`);
         } else {
-            b.status = 'Completada';
+            b.status = 'Finalizada';
             b.disputeResolution = `Fianza de $${formatCop(dep)} transferida al propietario por daños reportados.`;
             alert(`Disputa resuelta: Depósito de garantía ($${formatCop(dep)} COP) transferido al propietario (${b.ownerName}).`);
         }
         saveBookings(bookings);
+        if (typeof dbUpdateReservaEstado === 'function') dbUpdateReservaEstado(b.id, 'Finalizada').catch(() => {});
         renderBookingsAndDisputes();
         renderFinancialOverview();
     }
@@ -988,10 +996,11 @@ window.resolveDisputeAction = function (bookingId, winner) {
 
 window.changeBookingStatusAdmin = function (bookingId, status) {
     const bookings = getBookings();
-    const b = bookings.find(item => item.id === bookingId);
+    const b = bookings.find(item => String(item.id) === String(bookingId));
     if (b) {
         b.status = status;
         saveBookings(bookings);
+        if (typeof dbUpdateReservaEstado === 'function') dbUpdateReservaEstado(b.id, status).catch(() => {});
         renderBookingsAndDisputes();
         renderFinancialOverview();
     }

@@ -226,7 +226,12 @@ CREATE POLICY "Actualizacion rentcar-archivos"
 ON storage.objects FOR UPDATE
 USING (bucket_id = 'rentcar-archivos');
 
--- 14. Verificación rápida de tablas
+-- 14. Columna comprobante_pago y estado 'Disputa' en reservas
+ALTER TABLE public.reservas ADD COLUMN IF NOT EXISTS comprobante_pago TEXT;
+ALTER TABLE public.reservas DROP CONSTRAINT IF EXISTS reservas_estado_reserva_check;
+ALTER TABLE public.reservas ADD CONSTRAINT reservas_estado_reserva_check CHECK (estado_reserva IN ('Pendiente', 'Aceptada', 'Rechazada', 'En Curso', 'Finalizada', 'Cancelada', 'Disputa'));
+
+-- 15. Verificación rápida de tablas
 SELECT 'vehiculos' AS tabla, count(*) AS registros FROM public.vehiculos
 UNION ALL
 SELECT 'testimonios', count(*) FROM public.testimonios

@@ -705,7 +705,7 @@ function renderFeaturedCarsOnHome() {
     const container = document.getElementById('featured-cars-row');
     if (!container) return;
 
-    const activeCars = getCleanActiveCars();
+    const activeCars = getCleanActiveCars().sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
     if (activeCars.length === 0) {
         container.innerHTML = `
             <div class="col-12 text-center py-4 text-muted">

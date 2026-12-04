@@ -232,6 +232,7 @@
                                         ${(b.status === 'Pendiente' || b.status === 'Aceptada' || b.status === 'En Curso') ? `<button type="button" class="btn btn-sm btn-outline-primary font-weight-bold" onclick="openModifyBookingModal('${b.id}')"><i class="fa fa-calendar-alt mr-1"></i> Modificar</button>` : ''}
                                         ${(b.status === 'Pendiente' || b.status === 'Aceptada') ? `<button type="button" class="btn btn-sm btn-outline-danger font-weight-bold" onclick="cancelDriverBooking('${b.id}')"><i class="fa fa-times mr-1"></i> Cancelar</button>` : ''}
                                         ${b.status === 'Finalizada' ? `<button type="button" class="btn btn-sm btn-warning font-weight-bold" onclick="openDriverReviewModal('${b.id}', '${b.carId}', '${(b.carName || '').replace(/'/g, '')}')"><i class="fa fa-star mr-1"></i> Calificar</button>` : ''}
+                                        ${(b.status === 'En Curso' || b.status === 'Finalizada') ? `<button type="button" class="btn btn-sm btn-outline-danger font-weight-bold" onclick="reportDriverDispute('${b.id}')"><i class="fa fa-exclamation-triangle mr-1"></i> Disputa</button>` : ''}
                                         ${waUrl ? `<a href="${waUrl}" target="_blank" class="btn btn-sm btn-success font-weight-bold"><i class="fab fa-whatsapp mr-1"></i> Anfitrión</a>` : ''}
                                         <a href="detail.html?id=${encodeURIComponent(b.carId || '')}" class="btn btn-sm btn-outline-secondary font-weight-bold">Ver Auto</a>
                                     </div>
@@ -435,6 +436,34 @@
                     if (typeof window.showAppAlert === 'function') window.showAppAlert('¡Fechas y tarifa de tu reserva actualizadas correctamente!');
                 };
                 $('#modalModifyBookingDates').modal('show');
+            };
+
+            window.reportDriverDispute = function (bookingId) {
+                const b = mine.find(x => String(x.id) === String(bookingId));
+                if (!b) return;
+                const doDispute = async () => {
+                    b.status = 'Disputa';
+                    const idx = allBookings.findIndex(x => String(x.id) === String(bookingId));
+                    if (idx >= 0) allBookings[idx].status = 'Disputa';
+                    localStorage.setItem('renteasy_bookings', JSON.stringify(allBookings));
+                    if (typeof dbUpdateReservaEstado === 'function') await dbUpdateReservaEstado(b.id, 'Disputa');
+                    if (typeof window.broadcastLiveSync === 'function') window.broadcastLiveSync('bookings_updated');
+                    refreshKpis();
+                    const activeTab = document.querySelector('#res-filter-tabs .nav-link.active');
+                    renderList(activeTab ? activeTab.dataset.filter : 'all');
+                    if (typeof window.showAppAlert === 'function') window.showAppAlert('Disputa registrada. Nuestro equipo administrativo revisará tu caso.');
+                };
+                if (typeof window.openAppConfirmModal === 'function') {
+                    window.openAppConfirmModal({
+                        title: 'Reportar Problema / Disputa',
+                        message: `¿Deseas abrir una disputa sobre la reserva <strong>#${String(b.id).slice(0, 10)}</strong> (${b.carName}) para revisión de fianza por el Administrador?`,
+                        confirmText: 'Sí, reportar disputa',
+                        confirmClass: 'btn-danger',
+                        onConfirm: doDispute
+                    });
+                } else {
+                    doDispute();
+                }
             };
 
             window.openDriverReviewModal = function (bookingId, carId, carName) {
